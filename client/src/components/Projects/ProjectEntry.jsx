@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Save, Plus, Trash2, ArrowLeft, Target, Wallet, Calendar, AlertTriangle, AlertCircle, FileText, CheckCircle2, List, Edit2, Check, X, Clock, History, Layout, PenTool } from 'lucide-react'
+import { Save, Plus, Trash2, ArrowLeft, Target, Wallet, Calendar, AlertTriangle, AlertCircle, FileText, CheckCircle2, List, Edit2, Check, X, Clock, History, Layout, PenTool, FileBox, Upload, CloudLightning } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import Modal from '@/components/ui/modal'
+import { useSocket } from '../../App'
+
+import GanttChart from '../GanttChart'
+import WBSEditor from './WBSEditor'
 
 const ProjectEntry = () => {
     const { id } = useParams()
     const navigate = useNavigate()
     const isNew = id === 'new'
+    const socket = useSocket()
 
     const [project, setProject] = useState({
         name: '',
@@ -15,7 +20,7 @@ const ProjectEntry = () => {
         status: 'Not Started',
     })
 
-    const [viewMode, setViewMode] = useState(isNew ? 'update' : 'story') // 'story' or 'update'
+    const [viewMode, setViewMode] = useState(isNew ? 'update' : 'story') // 'story', 'update', 'gantt', 'assets'
 
     // Update Form State
     const [update, setUpdate] = useState({
@@ -34,10 +39,33 @@ const ProjectEntry = () => {
 
     const [loading, setLoading] = useState(false)
     const [updatesHistory, setUpdatesHistory] = useState([])
+    const [tasks, setTasks] = useState([]) // Shared tasks state for WBS/Gantt
 
+    const [assets, setAssets] = useState([])
+    const [uploading, setUploading] = useState(false)
+
+    // Initial Fetch
     useEffect(() => {
-        if (!isNew) fetchProject()
+        if (!isNew) {
+            fetchProject()
+            fetchAssets()
+            fetchTasks()
+        }
     }, [id])
+
+    // Socket Listener
+    useEffect(() => {
+        if (socket && !isNew) {
+            socket.on('task_update', (data) => {
+                // Determine if update is relevant to this project
+                // For simplified "global broadcast", we just refetch
+                fetchProject()
+                fetchAssets() // Also refetch assets if generic update
+                fetchTasks()
+            });
+            return () => socket.off('task_update');
+        }
+    }, [socket, id, isNew]);
 
     const fetchProject = async () => {
         try {
@@ -48,6 +76,58 @@ const ProjectEntry = () => {
                 setUpdatesHistory(data.updates || [])
             }
         } catch (err) { console.error(err) }
+    }
+
+    const fetchTasks = async () => {
+        try {
+            const res = await window.authFetch(`/api/projects/${id}/activities`) // Use new activities endpoint (or tasks)
+            if (res.ok) {
+                const data = await res.json()
+                setTasks(data)
+            }
+        } catch (err) { console.error(err) }
+    }
+
+    const fetchAssets = async () => {
+        try {
+            const res = await window.authFetch(`/api/projects/${id}/assets`)
+            if (res.ok) {
+                const data = await res.json()
+                setAssets(data)
+            }
+        } catch (err) { console.error(err) }
+    }
+
+    const handleUploadAsset = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        setUploading(true);
+        // Mock upload logic (sending file metadata as requested in plan, prototype only)
+        // In real app: FormData with file
+        const payload = {
+            name: file.name, // Using filename as asset name for simplicity
+            originalName: file.name,
+            path: `/uploads/${id}/${file.name}` // Mock path
+        };
+
+        try {
+            const res = await window.authFetch(`/api/projects/${id}/assets`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                alert('Asset uploaded (versioned).');
+                fetchAssets();
+            } else {
+                alert('Upload failed');
+            }
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setUploading(false);
+        }
     }
 
     const handleCreateProject = async (e) => {
@@ -177,18 +257,44 @@ const ProjectEntry = () => {
                             Project Story
                         </button>
                         <button
-                            onClick={() => setViewMode('update')}
-                            className={`px-4 py-1.5 rounded-md font-medium transition-all ${viewMode === 'update' ? 'bg-white shadow text-blue-600' : 'text-gray-600 hover:text-gray-900'}`}
+                            onClick={() => setViewMode('gantt')}
+                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${viewMode === 'gantt' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                                }`}
                         >
-                            Update Progress
+                            <div className="flex items-center gap-2">
+                                <Layout className="w-4 h-4" />
+                                <span>Gantt</span>
+                            </div>
+                        </button>
+                        <button
+                            onClick={() => setViewMode('assets')}
+                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${viewMode === 'assets' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                                }`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <FileBox className="w-4 h-4" />
+                                <span>Assets</span>
+                            </div>
+                        </button>
+                        <button
+                            onClick={() => setViewMode('update')}
+                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${viewMode === 'update' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                                }`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <PenTool className="w-4 h-4" />
+                                <span>Update</span>
+                            </div>
                         </button>
                     </div>
                 </div>
             </div>
 
-            {viewMode === 'story' ? (
-                <ProjectStory updates={updatesHistory} />
-            ) : (
+            {viewMode === 'gantt' && <GanttChart projectId={id} />}
+
+            {viewMode === 'story' && <ProjectStory updates={updatesHistory} />}
+
+            {viewMode === 'update' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animation-fade-in">
                     {/* Main Input Column */}
                     <div className="lg:col-span-2 space-y-8">
@@ -330,6 +436,87 @@ const ProjectEntry = () => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {viewMode === 'wbs' && !isNew && (
+                <WBSEditor
+                    projectId={id}
+                    activities={tasks} // We already fetch tasks for Gantt/Project, reuse or fetch if separated
+                    onUpdate={(task) => {
+                        // Minimal handler to post new task
+                        window.authFetch(`/api/projects/${id}/activities`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(task)
+                        }).then(() => fetchProject()); // Refresh
+                    }}
+                />
+            )}
+
+            {viewMode === 'gantt' && !isNew && (
+                <GanttChart projectId={id} />
+            )}
+
+            {viewMode === 'assets' && !isNew && (
+                <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                        <CardTitle>Digital Assets (DAM)</CardTitle>
+                        <div className="relative">
+                            <input
+                                type="file"
+                                id="asset-upload"
+                                className="hidden"
+                                onChange={handleUploadAsset}
+                                disabled={uploading}
+                            />
+                            <label
+                                htmlFor="asset-upload"
+                                className={`flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700 ${uploading ? 'opacity-50' : ''}`}
+                            >
+                                <Upload className="w-4 h-4" />
+                                {uploading ? 'Uploading...' : 'Upload New Version'}
+                            </label>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm text-left">
+                                <thead className="bg-gray-50 text-gray-700 uppercase">
+                                    <tr>
+                                        <th className="px-4 py-3">Asset Name</th>
+                                        <th className="px-4 py-3">Current Version</th>
+                                        <th className="px-4 py-3">Status</th>
+                                        <th className="px-4 py-3">Last Updated</th>
+                                        <th className="px-4 py-3">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {assets.length === 0 ? (
+                                        <tr><td colSpan="5" className="px-4 py-4 text-center text-gray-500">No assets found.</td></tr>
+                                    ) : (
+                                        assets.map(asset => (
+                                            <tr key={asset.id} className="border-b hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-medium text-gray-900">{asset.name}</td>
+                                                <td className="px-4 py-3">v{asset.version_number}</td>
+                                                <td className="px-4 py-3">
+                                                    <span className={`px-2 py-1 rounded-full text-xs font-semibold 
+                                                        ${asset.approval_status === 'Approved' ? 'bg-green-100 text-green-700' :
+                                                            asset.approval_status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                        {asset.approval_status}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 text-gray-500">{new Date(asset.created_at).toLocaleDateString()}</td>
+                                                <td className="px-4 py-3">
+                                                    <button className="text-blue-600 hover:text-blue-800">Review</button>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </CardContent>
+                </Card>
             )}
         </div>
     )

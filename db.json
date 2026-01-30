@@ -143,6 +143,28 @@
       "activity_categories": [],
       "owner_id": "f441d89f-3338-4fb2-9c30-1f9075ac3c24",
       "created_at": "2026-01-27T07:09:47.647Z"
+    },
+    {
+      "id": "1b28ff7c-b6ab-4750-9ee8-bb45f1d03caa",
+      "name": "New",
+      "description": "asdf",
+      "status": "Not Started",
+      "owner_id": "f441d89f-3338-4fb2-9c30-1f9075ac3c24",
+      "created_at": "2026-01-30T06:55:48.186Z"
+    },
+    {
+      "id": "12457df9-5324-452c-8938-84613f54c5f7",
+      "name": "asdf",
+      "description": "asdfas",
+      "strategic_alignment_score": 9,
+      "priority": "Normal",
+      "billing_type": "Time & Material",
+      "total_budget_cap": 1241234,
+      "currency": "PHP",
+      "owner_email": "",
+      "owner_id": "f441d89f-3338-4fb2-9c30-1f9075ac3c24",
+      "created_at": "2026-01-30T07:42:26.284Z",
+      "status": "Not Started"
     }
   ],
   "project_updates": [

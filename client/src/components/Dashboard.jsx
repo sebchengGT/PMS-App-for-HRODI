@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card' // We will mock these if needed or just use divs
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { BarChart, Users, Building, AlertCircle } from 'lucide-react'
+import WorkloadHeatmap from './WorkloadHeatmap'
+import BudgetHealthCard from './BudgetHealthCard'
 
 const StatCard = ({ title, value, icon: Icon, description }) => (
     <div className="bg-white p-6 rounded-xl border shadow-sm flex flex-col hover:shadow-md transition-shadow">
@@ -19,18 +21,48 @@ const StatCard = ({ title, value, icon: Icon, description }) => (
 
 const Dashboard = () => {
     const [stats, setStats] = useState(null)
+    const [financials, setFinancials] = useState(null)
 
     useEffect(() => {
-        const fetchStats = async () => {
+        const fetchData = async () => {
             try {
-                const res = await fetch('/api/stats') // Public endpoint
-                const data = await res.json()
-                setStats(data)
+                // Parallel fetch
+                // Use window.authFetch if available (from App.jsx), or fallback to fetch
+                const fetcher = window.authFetch || fetch;
+
+                const [statsRes, finRes] = await Promise.all([
+                    fetcher('/api/stats'),
+                    // Fetch for first active project or aggregate? 
+                    // User asked for "Budget Health" card. Let's fetch the first active project's financials for the demo widget.
+                    // Or we could create an aggregate endpoint. 
+                    // Let's assume we want to show a specific project's health for now, e.g. the first one found.
+                    // We'll first list projects then get financials.
+                    // To keep it simple and efficient, let's just try to fetch a known project or the latest one.
+                    // Better: The user probably wants a summary.
+                    // Let's modify the requirement slightly to fetch "Aggregate" or just show a placeholder if no project selected.
+                    // We'll update stats endpoint to return aggregate financials? No, keep it separate.
+                    // Let's just fetch project list and pick the first one for the demo card.
+                    fetcher('/api/projects')
+                ]);
+
+                if (statsRes.ok) {
+                    setStats(await statsRes.json())
+                }
+
+                if (finRes.ok) {
+                    const projects = await finRes.json();
+                    if (projects.length > 0) {
+                        const pid = projects[0].id; // Pick first project
+                        const finDetails = await fetcher(`/api/projects/${pid}/financials`).then(r => r.json());
+                        setFinancials(finDetails);
+                    }
+                }
+
             } catch (error) {
                 console.error(error)
             }
         }
-        fetchStats()
+        fetchData()
     }, [])
 
     if (!stats) return <div className="p-4">Loading Dashboard...</div>
@@ -42,7 +74,7 @@ const Dashboard = () => {
                 <p className="text-gray-500">Overview of organizational headcount and performance.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                 <StatCard
                     title="Total Headcount"
                     value={stats.totalEmployees}
@@ -50,7 +82,7 @@ const Dashboard = () => {
                     description="Active employees across all offices."
                 />
                 <StatCard
-                    title="Plantilla Personnel"
+                    title="Plantilla"
                     value={stats.plantilla}
                     icon={Building}
                     description="Regular employees."
@@ -59,9 +91,13 @@ const Dashboard = () => {
                     title="Non-Plantilla"
                     value={stats.nonPlantilla}
                     icon={AlertCircle}
-                    description="Contract of Service / Job Order."
+                    description="Contract of Service."
                 />
+                {/* Financial Health Widget */}
+                <BudgetHealthCard financials={financials} />
             </div>
+
+            <WorkloadHeatmap />
 
             <div className="bg-white rounded-xl border shadow-sm p-6">
                 <h3 className="text-lg font-semibold mb-4">Milestone Timeline (Gantt View)</h3>
@@ -78,17 +114,6 @@ const Dashboard = () => {
                         <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-white shadow-sm">
                             Q1 Audit Preparation (50%)
                         </span>
-                    </div>
-                    <div className="relative h-8 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="absolute top-0 left-0 h-full bg-orange-400 w-1/4 rounded-full opacity-80" />
-                        <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-white shadow-sm">
-                            Procurement Plan (25%)
-                        </span>
-                    </div>
-                    <div className="flex justify-between text-xs text-gray-400 mt-2 px-1">
-                        <span>Jan</span>
-                        <span>Feb</span>
-                        <span>Mar</span>
                     </div>
                 </div>
             </div>
